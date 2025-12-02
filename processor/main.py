@@ -53,6 +53,7 @@ GOOGLE_CLOUD_PROJECT = os.environ.get("GOOGLE_CLOUD_PROJECT")
 GOOGLE_CLOUD_LOCATION = os.environ.get("GOOGLE_CLOUD_LOCATION")
 MAX_ATTENDEES = os.environ.get("MAX_ATTENDEES", 10)
 MODEL_FOR_SUMMARIZATION=os.environ.get("MODEL_FOR_SUMMARIZATION", "gemini-2.5-flash")
+ALLOWED_ORGANIZERS = os.environ.get("ALLOWED_ORGANIZERS", "")
 
 # --- Tracing ---
 # trace.set_tracer_provider(TracerProvider())
@@ -254,9 +255,46 @@ async def fetch_transcript(resource_url):
         )
         graph_client = GraphServiceClient(credentials=credential, scopes=["https://graph.microsoft.com/.default"])
 
+        ALLOWED_ORGANIZERS_LIST = [email.strip().lower() for email in ALLOWED_ORGANIZERS.split(",") if email.strip()]
+
         try:
             # Fetch meeting info
             meeting_info = await graph_client.users.by_user_id(user_id).online_meetings.by_online_meeting_id(meeting_id).get()
+            
+            if not ALLOWED_ORGANIZERS_LIST:
+                logging.warning("Skipping transcript - ALLOWED_ORGANIZERS is not configured")
+                return
+            
+            # Validate meeting info structure
+            if not meeting_info or not meeting_info.participants or not meeting_info.participants.organizer:
+                logging.warning("Meeting info or organizer not found, skipping transcript")
+                return
+            
+            # Extract organizer identity
+            organizer_identity = meeting_info.participants.organizer.identity
+            if not organizer_identity or not organizer_identity.user or not organizer_identity.user.id:
+                logging.warning("Could not determine organizer identity, skipping transcript")
+                return
+            
+            # Fetch and validate organizer email
+            organizer_id = organizer_identity.user.id
+            try:
+                organizer_user = await graph_client.users.by_user_id(organizer_id).get()
+                if not organizer_user:
+                    logging.warning("Could not fetch organizer user object, skipping transcript")
+                    return
+                organizer_email = organizer_user.mail if organizer_user.mail else organizer_user.user_principal_name
+            except Exception as e:
+                logging.error(f"Error checking organizer email: {e}")
+                logging.info("Skipping transcript due to error checking organizer")
+                return
+            
+            # Check if organizer is allowed
+            if not organizer_email or organizer_email.lower() not in ALLOWED_ORGANIZERS_LIST:
+                logging.info(f"Skipping transcript - organizer {organizer_email} is not in the allowed list")
+                return
+            
+            logging.info(f"Processing transcript - organizer {organizer_email} is allowed")
             
             if meeting_info and isinstance(meeting_info.start_date_time, datetime):
                 file_timestamp_str = meeting_info.start_date_time.strftime('%Y%m%d_%H%M%S')
