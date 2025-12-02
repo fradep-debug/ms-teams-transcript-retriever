@@ -1,0 +1,46 @@
+swagger: '2.0'
+info:
+  title: MS Teams Transcript Webhook API
+  description: Public API Gateway for Microsoft Graph webhook notifications
+  version: 1.0.0
+schemes:
+  - https
+produces:
+  - application/json
+x-google-backend:
+  address: https://transcript-receiver-ka36zp7tda-ew.a.run.app
+  protocol: h2
+  deadline: 60.0
+  jwt_audience: https://transcript-receiver-ka36zp7tda-ew.a.run.app
+paths:
+  /:
+    get:
+      summary: Handle Microsoft Graph subscription validation
+      operationId: validateSubscription
+      parameters:
+        - name: validationToken
+          in: query
+          description: Validation token from Microsoft Graph
+          required: false
+          type: string
+      responses:
+        '200':
+          description: Validation token returned
+          schema:
+            type: string
+    post:
+      summary: Receive Microsoft Graph webhook notifications
+      operationId: receiveNotification
+      parameters:
+        - name: body
+          in: body
+          description: Notification payload from Microsoft Graph
+          required: true
+          schema:
+            type: object
+      responses:
+        '200':
+          description: Notification received successfully
+        '202':
+          description: Notification accepted for processing
+securityDefinitions: {}
