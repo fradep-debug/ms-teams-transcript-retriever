@@ -38,8 +38,12 @@ from opentelemetry.exporter.cloud_trace import CloudTraceSpanExporter
 
 load_dotenv()
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    force=True
+)
+
+logging.getLogger()
 
 # --- Configuration ---
 CLIENT_ID = os.environ.get("CLIENT_ID")
