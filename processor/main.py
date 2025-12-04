@@ -296,13 +296,17 @@ async def fetch_transcript(resource_url):
             
             logging.info(f"Processing transcript - organizer {organizer_email} is allowed")
             
-            if meeting_info and isinstance(meeting_info.start_date_time, datetime):
-                file_timestamp_str = meeting_info.start_date_time.strftime('%Y%m%d_%H%M%S')
-                logging.info(f"Using meeting start time (UTC): {file_timestamp_str}")
+            # Fetch transcript metadata to get creation time
+            transcript_metadata = await graph_client.users.by_user_id(user_id).online_meetings.by_online_meeting_id(meeting_id).transcripts.by_call_transcript_id(transcript_id).get()
+            
+            # Use transcript creation time for filename
+            if transcript_metadata and transcript_metadata.created_date_time and isinstance(transcript_metadata.created_date_time, datetime):
+                file_timestamp_str = transcript_metadata.created_date_time.strftime('%Y%m%d_%H%M%S')
+                logging.info(f"Using transcript creation time (UTC): {file_timestamp_str}")
             else:
-                # Fallback to current time if start_date_time is not available
+                # Fallback to current time
                 file_timestamp_str = datetime.now().strftime('%Y%m%d_%H%M%S')
-                logging.warning(f"start_date_time not available, using current time (UTC): {file_timestamp_str}")
+                logging.warning(f"Using current time (UTC): {file_timestamp_str}")
             
             # Fetch transcript content
             headers = HeadersCollection()
