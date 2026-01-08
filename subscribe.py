@@ -10,6 +10,7 @@ from kiota_authentication_azure.azure_identity_authentication_provider import (
 from msgraph_beta import GraphServiceClient
 from msgraph_beta.generated.models.subscription import Subscription
 from dotenv import load_dotenv
+from secret_utils import create_derived_secret
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -19,10 +20,10 @@ class SubscriptionManager:
 
     def __init__(self):
         """Initializes the SubscriptionManager."""
-        self.client_id = os.environ.get("CLIENT_ID")
-        self.client_secret = os.environ.get("CLIENT_SECRET")
-        self.tenant_id = os.environ.get("TENANT_ID")
-        self.notification_url = os.environ.get("NOTIFICATION_URL")
+        self.client_id = os.environ["CLIENT_ID"]
+        self.client_secret = os.environ["CLIENT_SECRET"]
+        self.tenant_id = os.environ["TENANT_ID"]
+        self.notification_url = os.environ["NOTIFICATION_URL"]
 
         if not all([self.client_id, self.client_secret, self.tenant_id, self.notification_url]):
             raise ValueError("Missing required environment variables.")
@@ -38,6 +39,8 @@ class SubscriptionManager:
         """Gets an existing subscription for a given resource."""
         try:
             subscriptions = await self.graph_client.subscriptions.get()
+            if subscriptions is None or subscriptions.value is None:
+                raise ValueError("Failed to retrieve subscriptions.")
             for subscription in subscriptions.value:
                 if subscription.resource == resource_url:
                     return subscription
@@ -49,8 +52,10 @@ class SubscriptionManager:
         """Creates a new subscription or updates an existing one."""
         existing_subscription = await self.get_existing_subscription(resource_url)
         expiration_time = datetime.now(timezone.utc) + timedelta(hours=70)
+        
+        client_state = create_derived_secret(self.client_secret, resource_url)
 
-        if existing_subscription:
+        if existing_subscription and existing_subscription.id:
             logging.info(f"Subscription for {resource_url} already exists. Updating...")
             subscription = Subscription(
                 expiration_date_time=expiration_time,
@@ -72,7 +77,7 @@ class SubscriptionManager:
                 lifecycle_notification_url=self.notification_url,
                 resource=resource_url,
                 expiration_date_time=expiration_time,
-                client_state="secretClientValue",
+                client_state=client_state,
             )
             try:
                 result = await self.graph_client.subscriptions.post(body=subscription)
