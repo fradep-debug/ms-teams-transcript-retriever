@@ -1,0 +1,4 @@
+functions-framework
+azure-identity
+msgraph-beta-sdk
+python-dotenv
